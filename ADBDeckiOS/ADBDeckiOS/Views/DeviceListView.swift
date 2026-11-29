@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 struct DeviceListView: View {
@@ -88,32 +89,46 @@ private struct DeviceListRow: View {
 }
 
 private struct DeviceListAddSheet: View {
+    enum Mode: String, CaseIterable { case address = "IP Address", pair = "Pair with Code" }
+
     @Environment(DeviceStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var mode = Mode.address
     @State private var address = ""
+    @State private var pairingAddress = ""
+    @State private var pairingService: WirelessDiscovery.Service?
+    @State private var code = ""
+    @State private var connectPort = ""
+    @State private var isPairing = false
+    @State private var pairingError: String?
     @FocusState private var focused: Bool
 
-    private var isValid: Bool { ADBEndpoint(address) != nil }
+    private var isValid: Bool {
+        switch mode {
+        case .address: ADBEndpoint(address) != nil
+        case .pair: pairingEndpoint != nil && code.filter(\.isNumber).count == 6 && (connectPort.isEmpty || UInt16(connectPort) != nil)
+        }
+    }
+
+    private var pairingEndpoint: NWEndpoint? {
+        if let pairingService { return pairingService.endpoint }
+        guard pairingAddress.contains(":"), let endpoint = ADBEndpoint(pairingAddress), let port = NWEndpoint.Port(rawValue: endpoint.port) else { return nil }
+        return .hostPort(host: NWEndpoint.Host(endpoint.host), port: port)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("192.168.1.20 or 192.168.1.20:5555", text: $address)
-                        .keyboardType(.numbersAndPunctuation)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focused)
-                        .onSubmit(add)
-                } header: {
-                    Text("IP Address")
-                } footer: {
-                    Text("Port 5555 is used when none is given.")
+                Picker("Method", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                Section("Turn On ADB") {
-                    help("Fire TV", "flame.fill", .orange, "Settings › My Fire TV › Developer options › ADB debugging.")
-                    help("Android TV / Google TV", "tv.fill", .blue, "Developer options › Network debugging (or USB debugging). Uses port 5555.")
-                    help("Phones & Tablets", "iphone", .teal, "Run `adb tcpip 5555` once from a computer. Android 11+ wireless-debugging pairing isn't supported yet.")
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+                switch mode {
+                case .address: addressSections
+                case .pair: pairSections
                 }
             }
             .navigationTitle("Add Device")
@@ -121,10 +136,82 @@ private struct DeviceListAddSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Connect", action: add).disabled(!isValid)
+                    if isPairing {
+                        ProgressView()
+                    } else {
+                        Button(mode == .address ? "Connect" : "Pair", action: submit).disabled(!isValid)
+                    }
                 }
             }
             .onAppear { focused = true }
+            .interactiveDismissDisabled(isPairing)
+        }
+    }
+
+    @ViewBuilder private var addressSections: some View {
+        Section {
+            TextField("192.168.1.20 or 192.168.1.20:5555", text: $address)
+                .keyboardType(.numbersAndPunctuation)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onSubmit(submit)
+        } header: {
+            Text("IP Address")
+        } footer: {
+            Text("Port 5555 is used when none is given.")
+        }
+        Section("Turn On ADB") {
+            help("Fire TV", "flame.fill", .orange, "Settings › My Fire TV › Developer options › ADB debugging.")
+            help("Android TV / Google TV", "tv.fill", .blue, "Developer options › Network debugging (or USB debugging). Uses port 5555.")
+            help("Phones & Tablets (Android 11+)", "iphone", .teal, "Developer options › Wireless debugging, then use Pair with Code.")
+        }
+    }
+
+    @ViewBuilder private var pairSections: some View {
+        if !store.wireless.pairingServices.isEmpty {
+            Section("Ready to Pair") {
+                ForEach(store.wireless.pairingServices) { service in
+                    Button {
+                        pairingService = pairingService == service ? nil : service
+                    } label: {
+                        HStack {
+                            Label(service.name, systemImage: "iphone.radiowaves.left.and.right")
+                            Spacer()
+                            if pairingService == service { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+        }
+        Section {
+            if pairingService == nil {
+                TextField("192.168.1.20:37123", text: $pairingAddress)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            TextField("Wi-Fi pairing code", text: $code)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .font(.body.monospacedDigit())
+                .focused($focused)
+        } header: {
+            Text("Pairing")
+        } footer: {
+            Text("On the device: Developer options › Wireless debugging › Pair device with pairing code. Enter the IP address & port and the 6-digit code it shows.")
+        }
+        Section {
+            TextField("Optional", text: $connectPort)
+                .keyboardType(.numberPad)
+        } header: {
+            Text("Connect Port")
+        } footer: {
+            Text("The port under Wireless debugging › IP address & Port. Leave empty to find it automatically.")
+        }
+        if let pairingError {
+            Section { Label(pairingError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
         }
     }
 
@@ -138,9 +225,25 @@ private struct DeviceListAddSheet: View {
         }
     }
 
-    private func add() {
+    private func submit() {
         guard isValid else { return }
-        dismiss()
-        Task { await store.add(address: address) }
+        switch mode {
+        case .address:
+            dismiss()
+            Task { await store.add(address: address) }
+        case .pair:
+            guard let pairingEndpoint else { return }
+            isPairing = true
+            pairingError = nil
+            Task {
+                defer { isPairing = false }
+                do {
+                    try await store.pair(service: pairingEndpoint, code: code, connectPort: UInt16(connectPort))
+                    dismiss()
+                } catch {
+                    pairingError = error.localizedDescription
+                }
+            }
+        }
     }
 }

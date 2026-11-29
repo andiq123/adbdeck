@@ -15,7 +15,7 @@ enum ADBError: LocalizedError, Equatable {
         case .unauthorized: "The device did not authorize this iPhone. Choose “Allow” on the device's debugging prompt, then try again."
         case .connectionClosed: "The device closed the ADB connection."
         case .timedOut(let action): "\(action) timed out. Make sure the device is awake and on the same network."
-        case .requiresPairing: "This port uses Android 11+ Wireless Debugging (TLS pairing), which ADB Deck for iOS does not support yet. Enable classic network debugging on port 5555 (Fire TV: Developer Options → ADB debugging; Android: `adb tcpip 5555` once from a computer)."
+        case .requiresPairing: "This device uses Wireless Debugging and hasn't been paired with this iPhone yet. On the device, open Developer options › Wireless debugging › Pair device with pairing code, then choose Add Device › Pair with Code."
         }
     }
 }
@@ -280,7 +280,8 @@ actor ADBConnection {
     private(set) var maxPayload = 4096
     private(set) var isConnected = false
 
-    private let connection: NWConnection
+    private var connection: NWConnection
+    private var usesTLS = false
     private let queue: DispatchQueue
     private var streams: [UInt32: ADBStream] = [:]
     private var nextLocalID: UInt32 = 1
@@ -288,34 +289,36 @@ actor ADBConnection {
 
     static let protocolVersion: UInt32 = 0x0100_0001
     static let hostMaxData: UInt32 = 256 * 1024
+    static let connectMessage = ADBMessage(.cnxn, protocolVersion, hostMaxData,
+                                           Data("host::features=shell_v2,cmd,stat_v2,ls_v2,fixed_push_mkdir\0".utf8))
 
     init(host: String, port: UInt16) {
         self.host = host
         self.port = port
-        let tcp = NWProtocolTCP.Options()
-        tcp.noDelay = true
-        tcp.connectionTimeout = 5
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 15
-        connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: nil, tcp: tcp))
+        connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: nil, tcp: ADBTLS.tcpOptions()))
         queue = DispatchQueue(label: "ADBDeck.adb.\(host).\(port)")
     }
 
     /// Connects and authenticates. `onAuthorizationPrompt` fires when the user must tap "Allow" on the device.
     func connect(onAuthorizationPrompt: @Sendable () -> Void = {}) async throws {
         try await openSocket()
-        var hostBanner = Data("host::features=shell_v2,cmd,stat_v2,ls_v2,fixed_push_mkdir".utf8)
-        hostBanner.append(0)
-        try await send(ADBMessage(.cnxn, Self.protocolVersion, Self.hostMaxData, hostBanner))
+        try await send(Self.connectMessage)
 
         var sentSignature = false
         var sentPublicKey = false
         while true {
             let socket = connection
-            let message = try await withTimeout(sentPublicKey ? 60 : 8,
+            let message: ADBMessage
+            do {
+                message = try await withTimeout(sentPublicKey ? 60 : 8,
                                                 action: sentPublicKey ? "Waiting for approval on the device" : "ADB handshake",
                                                 onTimeout: { socket.cancel() }) {
-                try await self.readMessage()
+                    try await self.readMessage()
+                }
+            } catch let error as NWError where usesTLS {
+                // TLS 1.3 reports a rejected client certificate as an alert on the first read.
+                if case .tls = error { throw ADBError.requiresPairing }
+                throw error
             }
             switch message.command {
             case .cnxn:
@@ -337,7 +340,8 @@ actor ADBConnection {
                     throw ADBError.unauthorized
                 }
             case .stls:
-                throw ADBError.requiresPairing
+                guard !usesTLS else { throw ADBError.protocolError("The device requested TLS twice.") }
+                try await reconnectWithTLS()
             default:
                 continue
             }
@@ -375,6 +379,22 @@ actor ADBConnection {
     }
 
     func forget(_ id: UInt32) { streams[id] = nil }
+
+    /// Wireless Debugging: reconnect with the CNXN/STLS exchange done in a framer below TLS,
+    /// then continue the handshake (the device sends CNXN once it accepts our certificate).
+    private func reconnectWithTLS() async throws {
+        usesTLS = true
+        connection.stateUpdateHandler = nil
+        connection.cancel()
+        connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!,
+                                  using: try ADBTLS.startTLSParameters(identity: try ADBKey.shared.tlsIdentity(), queue: queue))
+        do {
+            try await openSocket()
+        } catch let error as NWError {
+            if case .tls = error { throw ADBError.requiresPairing }
+            throw error
+        }
+    }
 
     // MARK: Socket I/O
 

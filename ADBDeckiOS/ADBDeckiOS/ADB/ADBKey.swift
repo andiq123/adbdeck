@@ -11,7 +11,7 @@ final class ADBKey: @unchecked Sendable {
     private static let service = "com.andi.adbdeck.ios.adbkey"
     private static let account = "rsa-2048"
 
-    private func privateKey() throws -> SecKey {
+    func privateKey() throws -> SecKey {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
         if let stored = Self.loadStoredKey() { cached = stored; return stored }
@@ -57,10 +57,16 @@ final class ADBKey: @unchecked Sendable {
         return String(format: "%016llX", hash).enumerated().map { $0.offset > 0 && $0.offset % 4 == 0 ? " \($0.element)" : "\($0.element)" }.joined()
     }
 
+    /// The same RSA key wrapped in a self-signed certificate, for Wireless Debugging TLS.
+    func tlsIdentity() throws -> SecIdentity {
+        try ADBCertificate.identity(for: try privateKey(), label: Self.service)
+    }
+
     func reset() {
         lock.lock(); defer { lock.unlock() }
         cached = nil
         SecItemDelete(Self.query as CFDictionary)
+        ADBCertificate.deleteIdentity(label: Self.service)
     }
 
     // MARK: - Keychain

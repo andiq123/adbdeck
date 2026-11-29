@@ -11,22 +11,27 @@
 		0A86F3B09EE628799B5636E0 /* AppsSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725673842911F968C0170B16 /* AppsSupport.swift */; };
 		0BBC4D0CE87F70592947C236 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCABF4D6B52B9BDFCBEBBC1F /* OverviewView.swift */; };
 		0F282D042AEF0697E43740CA /* InstallButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46485BD68ABC7B9E0A4CAD6D /* InstallButton.swift */; };
+		11BAA1A28513E5AEFDB4C438 /* ADBCertificate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31AD3E53D593FFCE390B1D7F /* ADBCertificate.swift */; };
 		15C75CA91B6CF27CC6701AC8 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE4EB0E1B49AB07AB485D14C /* RootView.swift */; };
 		194D1DA826A23978D61207A0 /* ZipWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A3036E409D7B68EECB5469 /* ZipWriter.swift */; };
 		20EA626A9CF6C5DFA0EBE31F /* ADBClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A057D64121F83717B2011C /* ADBClient.swift */; };
 		229BF18C8D7B8E39ED906A63 /* LaunchersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21AEDC2D3E51ADD95453F344 /* LaunchersView.swift */; };
 		26E9B58B962A78D752F9D8D1 /* AppDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B2586D0936590A31E6838F /* AppDetailView.swift */; };
+		275B78CE7850818CA0E592A7 /* WirelessDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61822EAC2D05090FD16F7027 /* WirelessDiscovery.swift */; };
 		451F879D1D22CC12F62C0ABE /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 628459F0543498BF898519BA /* DeviceStore.swift */; };
 		553A74DAF0B0FB97975E6961 /* DeviceListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 022B441B5D002F26D4FCF2DA /* DeviceListView.swift */; };
 		5E07ADC3E685A9883ED344FB /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 684F5D717BB96579280A1AC1 /* ZipArchive.swift */; };
 		73C8CE6EFEA9636062CE9A85 /* ParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 122BE6B5837CCF8484C3848C /* ParserTests.swift */; };
-		8B7B051D4D1EF1653EB491A2 /* ADBDeckFireTVHelper.apk in Resources */ = {isa = PBXBuildFile; fileRef = A5990AE15765DA251E9291EC /* ADBDeckFireTVHelper.apk */; };
+		8C1039E6937A48EB5955F6E1 /* SPAKE2.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4E7D3B4188571B029C82CC /* SPAKE2.swift */; };
 		8C3D122F377FB3FAC7761D70 /* ADBKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24250C3CEADF8CEBDF746BA1 /* ADBKey.swift */; };
 		8FEFFB8520B83AB7A13C66ED /* ADBDeckApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC59EFD777960BCD839425A /* ADBDeckApp.swift */; };
 		9DEFBE7909A3A0DB202300F3 /* OverviewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3816CF724FEC7B42545BEB5B /* OverviewActivity.swift */; };
 		A551CA54DFEF03A0F2E93F1C /* PackageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74BF97E3966238708DAF8C03 /* PackageTests.swift */; };
 		A6B65FC9E50D8F07D9AB6099 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48123159D544940C723303D5 /* Models.swift */; };
+		AC5BC09485DC97EC655C40BA /* ADBDeckFireTVHelper.apk in Resources */ = {isa = PBXBuildFile; fileRef = 6AEDF747E59ECEC0373743B7 /* ADBDeckFireTVHelper.apk */; };
+		AD79435ED233BE500280A83A /* ADBTLS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66009CFA21CB257053130825 /* ADBTLS.swift */; };
 		B2C171C19B4A7808EAE7851E /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16186DFA4CC452E6E84F8382 /* TestSupport.swift */; };
+		BC199FCF35919EE0592D8DB4 /* WirelessDebuggingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF17CA9E3E3DE94B3E46019 /* WirelessDebuggingTests.swift */; };
 		BEFBF9CE768240626F72C365 /* ADBConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2389095DB1A9D2EA694B7A14 /* ADBConnection.swift */; };
 		C393B1EC0FBB83A13107272A /* FilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC7C0745F2376331AE5DD91 /* FilesView.swift */; };
 		C8CBD24433BE3A00F694737B /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97CF924B49157B83A202CFE8 /* AppsView.swift */; };
@@ -34,11 +39,14 @@
 		CCF50717D5AE67AFDB1DE43A /* FeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6233526938AA7456D15DE835 /* FeatureTests.swift */; };
 		CE84FA874CBDCCD86E12B2AF /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = D677FA0370AB2A209FF4A8DD /* Components.swift */; };
 		CEB2AA5CA0EDE526D8BA6CA8 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DD6A4E327343C54BDD73BE0 /* ProtocolTests.swift */; };
+		D19FC5BD5F16E077EBCC57C6 /* LoopbackTLSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4240ED3DBEED73AA9270A40B /* LoopbackTLSTests.swift */; };
 		E60D43740F944F74A2B965ED /* NetworkScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27659FAD9BE5D89680182D9C /* NetworkScanner.swift */; };
 		E79E519652A0A29B13C8F652 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A7FFEF519430BB79881A4CD4 /* Assets.xcassets */; };
+		EF6883CF08365B4A3ADD4104 /* Ed25519.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07B1C240019E5018A5747D8 /* Ed25519.swift */; };
 		F10900727D4D3CA23C85C072 /* AppPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 160C3F43ECE3AE424246E481 /* AppPackage.swift */; };
 		F28930534D7FCBD3E3368465 /* DeviceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD976E9510D5D3251115560D /* DeviceSession.swift */; };
 		FCD51CE67B6E00FD11E077C1 /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EA711592D45ECA2D65DFC12 /* RemoteView.swift */; };
+		FD56D654C174FDE8A8D8BD43 /* ADBPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C258EE4959CB6BEB01520C1 /* ADBPairing.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,13 +71,19 @@
 		27659FAD9BE5D89680182D9C /* NetworkScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkScanner.swift; sourceTree = "<group>"; };
 		29B2586D0936590A31E6838F /* AppDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDetailView.swift; sourceTree = "<group>"; };
 		31A057D64121F83717B2011C /* ADBClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBClient.swift; sourceTree = "<group>"; };
+		31AD3E53D593FFCE390B1D7F /* ADBCertificate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBCertificate.swift; sourceTree = "<group>"; };
 		3816CF724FEC7B42545BEB5B /* OverviewActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewActivity.swift; sourceTree = "<group>"; };
+		4240ED3DBEED73AA9270A40B /* LoopbackTLSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackTLSTests.swift; sourceTree = "<group>"; };
 		46485BD68ABC7B9E0A4CAD6D /* InstallButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallButton.swift; sourceTree = "<group>"; };
 		48123159D544940C723303D5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		5C258EE4959CB6BEB01520C1 /* ADBPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBPairing.swift; sourceTree = "<group>"; };
 		5DD6A4E327343C54BDD73BE0 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolTests.swift; sourceTree = "<group>"; };
+		61822EAC2D05090FD16F7027 /* WirelessDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessDiscovery.swift; sourceTree = "<group>"; };
 		6233526938AA7456D15DE835 /* FeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureTests.swift; sourceTree = "<group>"; };
 		628459F0543498BF898519BA /* DeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
+		66009CFA21CB257053130825 /* ADBTLS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ADBTLS.swift; sourceTree = "<group>"; };
 		684F5D717BB96579280A1AC1 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
+		6AEDF747E59ECEC0373743B7 /* ADBDeckFireTVHelper.apk */ = {isa = PBXFileReference; path = ADBDeckFireTVHelper.apk; sourceTree = "<group>"; };
 		6EDBE4AF41CF74DD79DED0D1 /* RemoteControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteControls.swift; sourceTree = "<group>"; };
 		725673842911F968C0170B16 /* AppsSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsSupport.swift; sourceTree = "<group>"; };
 		74BF97E3966238708DAF8C03 /* PackageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackageTests.swift; sourceTree = "<group>"; };
@@ -78,18 +92,37 @@
 		97CF924B49157B83A202CFE8 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
 		9FC7C0745F2376331AE5DD91 /* FilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesView.swift; sourceTree = "<group>"; };
 		A4A3036E409D7B68EECB5469 /* ZipWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipWriter.swift; sourceTree = "<group>"; };
-		A5990AE15765DA251E9291EC /* ADBDeckFireTVHelper.apk */ = {isa = PBXFileReference; path = ADBDeckFireTVHelper.apk; sourceTree = "<group>"; };
 		A7FFEF519430BB79881A4CD4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AD976E9510D5D3251115560D /* DeviceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSession.swift; sourceTree = "<group>"; };
 		BCABF4D6B52B9BDFCBEBBC1F /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+		BDF17CA9E3E3DE94B3E46019 /* WirelessDebuggingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessDebuggingTests.swift; sourceTree = "<group>"; };
 		C225C78089B74D53877223F3 /* ConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectView.swift; sourceTree = "<group>"; };
 		CEC8E29D5B8A0AB9E2572518 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D677FA0370AB2A209FF4A8DD /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		DA4E7D3B4188571B029C82CC /* SPAKE2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SPAKE2.swift; sourceTree = "<group>"; };
 		DE4EB0E1B49AB07AB485D14C /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		E07B1C240019E5018A5747D8 /* Ed25519.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ed25519.swift; sourceTree = "<group>"; };
 		EC78A15AC54273603BD9A788 /* ADBDeckiOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ADBDeckiOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		28E554E17D6DAC2CD8BEC166 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6AEDF747E59ECEC0373743B7 /* ADBDeckFireTVHelper.apk */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		3FAA03477210AA2FCCE1C566 /* keen-kalam-d15314 */ = {
+			isa = PBXGroup;
+			children = (
+				EF83E05BE8231B4AE5BCA8A3 /* ADBDeck */,
+			);
+			name = "keen-kalam-d15314";
+			path = ..;
+			sourceTree = "<group>";
+		};
 		4E7786F1CCBE7E151B520F04 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -100,32 +133,18 @@
 			path = Packages;
 			sourceTree = "<group>";
 		};
-		522FA05154953C667A31F0D0 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				A5990AE15765DA251E9291EC /* ADBDeckFireTVHelper.apk */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
 		551B92CF562510BB44040C82 /* ADBDeckiOSTests */ = {
 			isa = PBXGroup;
 			children = (
 				6233526938AA7456D15DE835 /* FeatureTests.swift */,
+				4240ED3DBEED73AA9270A40B /* LoopbackTLSTests.swift */,
 				74BF97E3966238708DAF8C03 /* PackageTests.swift */,
 				122BE6B5837CCF8484C3848C /* ParserTests.swift */,
 				5DD6A4E327343C54BDD73BE0 /* ProtocolTests.swift */,
 				16186DFA4CC452E6E84F8382 /* TestSupport.swift */,
+				BDF17CA9E3E3DE94B3E46019 /* WirelessDebuggingTests.swift */,
 			);
 			path = ADBDeckiOSTests;
-			sourceTree = "<group>";
-		};
-		86B7A38F8B9F004E134D1E10 /* ADBDeck */ = {
-			isa = PBXGroup;
-			children = (
-				522FA05154953C667A31F0D0 /* Resources */,
-			);
-			path = ADBDeck;
 			sourceTree = "<group>";
 		};
 		8D02BB2A395224E38618B945 /* Products */ = {
@@ -140,9 +159,9 @@
 		AF63C7EC502F38EA00DFC47B = {
 			isa = PBXGroup;
 			children = (
-				CDFE1AC695CBEC4ECB48FC22 /* ADBDeck */,
 				C322E63724082B392D36B615 /* ADBDeckiOS */,
 				551B92CF562510BB44040C82 /* ADBDeckiOSTests */,
+				3FAA03477210AA2FCCE1C566 /* keen-kalam-d15314 */,
 				8D02BB2A395224E38618B945 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -162,6 +181,7 @@
 				628459F0543498BF898519BA /* DeviceStore.swift */,
 				48123159D544940C723303D5 /* Models.swift */,
 				27659FAD9BE5D89680182D9C /* NetworkScanner.swift */,
+				61822EAC2D05090FD16F7027 /* WirelessDiscovery.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -180,21 +200,17 @@
 			path = ADBDeckiOS;
 			sourceTree = "<group>";
 		};
-		CDFE1AC695CBEC4ECB48FC22 /* ADBDeck */ = {
-			isa = PBXGroup;
-			children = (
-				86B7A38F8B9F004E134D1E10 /* ADBDeck */,
-			);
-			name = ADBDeck;
-			path = ..;
-			sourceTree = "<group>";
-		};
 		D7CD22922F414F8A57C7EFF7 /* ADB */ = {
 			isa = PBXGroup;
 			children = (
+				31AD3E53D593FFCE390B1D7F /* ADBCertificate.swift */,
 				31A057D64121F83717B2011C /* ADBClient.swift */,
 				2389095DB1A9D2EA694B7A14 /* ADBConnection.swift */,
 				24250C3CEADF8CEBDF746BA1 /* ADBKey.swift */,
+				5C258EE4959CB6BEB01520C1 /* ADBPairing.swift */,
+				66009CFA21CB257053130825 /* ADBTLS.swift */,
+				E07B1C240019E5018A5747D8 /* Ed25519.swift */,
+				DA4E7D3B4188571B029C82CC /* SPAKE2.swift */,
 			);
 			path = ADB;
 			sourceTree = "<group>";
@@ -218,6 +234,14 @@
 				DE4EB0E1B49AB07AB485D14C /* RootView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		EF83E05BE8231B4AE5BCA8A3 /* ADBDeck */ = {
+			isa = PBXGroup;
+			children = (
+				28E554E17D6DAC2CD8BEC166 /* Resources */,
+			);
+			path = ADBDeck;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -302,7 +326,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8B7B051D4D1EF1653EB491A2 /* ADBDeckFireTVHelper.apk in Resources */,
+				AC5BC09485DC97EC655C40BA /* ADBDeckFireTVHelper.apk in Resources */,
 				E79E519652A0A29B13C8F652 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -314,10 +338,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				11BAA1A28513E5AEFDB4C438 /* ADBCertificate.swift in Sources */,
 				20EA626A9CF6C5DFA0EBE31F /* ADBClient.swift in Sources */,
 				BEFBF9CE768240626F72C365 /* ADBConnection.swift in Sources */,
 				8FEFFB8520B83AB7A13C66ED /* ADBDeckApp.swift in Sources */,
 				8C3D122F377FB3FAC7761D70 /* ADBKey.swift in Sources */,
+				FD56D654C174FDE8A8D8BD43 /* ADBPairing.swift in Sources */,
+				AD79435ED233BE500280A83A /* ADBTLS.swift in Sources */,
 				26E9B58B962A78D752F9D8D1 /* AppDetailView.swift in Sources */,
 				F10900727D4D3CA23C85C072 /* AppPackage.swift in Sources */,
 				0A86F3B09EE628799B5636E0 /* AppsSupport.swift in Sources */,
@@ -327,6 +354,7 @@
 				553A74DAF0B0FB97975E6961 /* DeviceListView.swift in Sources */,
 				F28930534D7FCBD3E3368465 /* DeviceSession.swift in Sources */,
 				451F879D1D22CC12F62C0ABE /* DeviceStore.swift in Sources */,
+				EF6883CF08365B4A3ADD4104 /* Ed25519.swift in Sources */,
 				C393B1EC0FBB83A13107272A /* FilesView.swift in Sources */,
 				0F282D042AEF0697E43740CA /* InstallButton.swift in Sources */,
 				229BF18C8D7B8E39ED906A63 /* LaunchersView.swift in Sources */,
@@ -337,6 +365,8 @@
 				CBCC779FE92865CA4E1594AE /* RemoteControls.swift in Sources */,
 				FCD51CE67B6E00FD11E077C1 /* RemoteView.swift in Sources */,
 				15C75CA91B6CF27CC6701AC8 /* RootView.swift in Sources */,
+				8C1039E6937A48EB5955F6E1 /* SPAKE2.swift in Sources */,
+				275B78CE7850818CA0E592A7 /* WirelessDiscovery.swift in Sources */,
 				5E07ADC3E685A9883ED344FB /* ZipArchive.swift in Sources */,
 				194D1DA826A23978D61207A0 /* ZipWriter.swift in Sources */,
 			);
@@ -347,10 +377,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				CCF50717D5AE67AFDB1DE43A /* FeatureTests.swift in Sources */,
+				D19FC5BD5F16E077EBCC57C6 /* LoopbackTLSTests.swift in Sources */,
 				A551CA54DFEF03A0F2E93F1C /* PackageTests.swift in Sources */,
 				73C8CE6EFEA9636062CE9A85 /* ParserTests.swift in Sources */,
 				CEB2AA5CA0EDE526D8BA6CA8 /* ProtocolTests.swift in Sources */,
 				B2C171C19B4A7808EAE7851E /* TestSupport.swift in Sources */,
+				BC199FCF35919EE0592D8DB4 /* WirelessDebuggingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

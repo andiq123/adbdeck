@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SwiftUI
 
 /// App-wide state: known devices, discovery, and live sessions.
@@ -11,6 +12,8 @@ final class DeviceStore {
     var selection: String?
     private(set) var isScanning = false
     var errorMessage: String?
+    let wireless = WirelessDiscovery()
+    private var pairings: [NWEndpoint: ADBPairing.Result] = [:]
 
     private static let storageKey = "ADBDeck.iOS.devices"
 
@@ -19,6 +22,9 @@ final class DeviceStore {
            let saved = try? JSONDecoder().decode([DeviceRecord].self, from: data) {
             devices = saved
             for device in saved { states[device.id] = .offline(nil) }
+        }
+        wireless.onConnectServiceFound = { [weak self] service in
+            Task { await self?.adopt(service) }
         }
     }
 
@@ -48,6 +54,7 @@ final class DeviceStore {
         guard !isScanning else { return }
         isScanning = true
         defer { isScanning = false }
+        wireless.start()
         let found = await NetworkScanner.scan { host in
             await MainActor.run { self.merge(host) }
         }
@@ -90,6 +97,64 @@ final class DeviceStore {
         selection = endpoint.id
         await connect(endpoint.id)
         return endpoint.id
+    }
+
+    // MARK: Wireless Debugging
+
+    /// Pairs using a code from Developer options › Wireless debugging, then connects.
+    /// The connect port comes from Bonjour when the device advertises it, else from `connectPort`.
+    @discardableResult
+    func pair(service: NWEndpoint, code: String, connectPort: UInt16?) async throws -> String {
+        let result = if let paired = pairings[service] { paired } else { try await ADBPairing.pair(endpoint: service, code: code) }
+        pairings[service] = result
+        var endpoint = connectPort.flatMap { port in result.host.map { ADBEndpoint(host: $0, port: port) } }
+        if endpoint == nil {
+            for _ in 0..<10 {
+                if let service = wireless.connectService(named: result.guid) {
+                    endpoint = await ADBServiceResolver.resolve(service.endpoint)
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        guard let endpoint else { throw ADBPairingError.pairedWithoutConnectPort }
+        adoptEndpoint(endpoint, name: "Android device")
+        selection = endpoint.id
+        await connect(endpoint.id)
+        return endpoint.id
+    }
+
+    private func adopt(_ service: WirelessDiscovery.Service) async {
+        guard let endpoint = await ADBServiceResolver.resolve(service.endpoint) else { return }
+        adoptEndpoint(endpoint, name: "Android device")
+        if let device = devices.first(where: { $0.id == endpoint.id }), device.authorized, sessions[endpoint.id] == nil,
+           states[endpoint.id] != .connecting {
+            await connect(endpoint.id)
+        }
+    }
+
+    /// Wireless Debugging picks a new port each time it is enabled, so a record for the same host
+    /// on another non-5555 port is replaced (keeping what was learned about the device).
+    private func adoptEndpoint(_ endpoint: ADBEndpoint, name: String) {
+        if devices.contains(where: { $0.endpoint == endpoint }) {
+            if sessions[endpoint.id] == nil, states[endpoint.id] != .connecting, states[endpoint.id] != .awaitingApproval {
+                states[endpoint.id] = .discovered
+            }
+            return
+        }
+        var record = DeviceRecord(endpoint: endpoint, name: name, lastSeen: .now)
+        if let stale = devices.first(where: { $0.endpoint.host == endpoint.host && $0.endpoint.port != 5555 && sessions[$0.id] == nil }) {
+            let staleID = stale.id
+            record = stale
+            record.endpoint = endpoint
+            record.lastSeen = .now
+            devices.removeAll { $0.id == staleID }
+            states[staleID] = nil
+            if selection == staleID { selection = endpoint.id }
+        }
+        devices.append(record)
+        states[endpoint.id] = .discovered
+        persist()
     }
 
     func forget(_ id: String) {

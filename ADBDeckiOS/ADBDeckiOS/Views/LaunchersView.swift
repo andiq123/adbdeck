@@ -76,7 +76,7 @@ struct LaunchersView: View {
         } message: {
             Text("The ADB Deck helper stops redirecting the Home button and the device's original Home comes back.")
         }
-        .alert("Keep as Home?", isPresented: Binding(get: { pendingKeep != nil }, set: { if !$0 { pendingKeep = nil } }), presenting: pendingKeep) { launcher in
+        .alert("Keep as Home?", isPresented: Binding(isPresent: $pendingKeep), presenting: pendingKeep) { launcher in
             Button("Cancel", role: .cancel) {}
             Button("Keep as Home") {
                 Task { await session.keepAsHome(launcher); if session.error == nil { feedback += 1 } }
@@ -133,6 +133,7 @@ private struct LauncherRow: View {
 
     private var isCurrent: Bool { launcher.component == session.currentLauncher }
     private var isKept: Bool { launcher.component == session.persistentLauncher }
+    private var canKeep: Bool { supportsKeep && !isKept && !launcher.isStock }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -144,21 +145,21 @@ private struct LauncherRow: View {
                     Text(launcher.packageName).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     if isCurrent || launcher.isStock || isKept {
                         HStack(spacing: 4) {
-                            if isCurrent { LauncherBadge(text: "Current", color: .green) }
-                            if isKept { LauncherBadge(text: "Kept as Home", color: .blue) }
-                            if launcher.isStock { LauncherBadge(text: "Stock", color: .gray) }
+                            if isCurrent { Pill(text: "Current", color: .green) }
+                            if isKept { Pill(text: "Kept as Home", color: .blue) }
+                            if launcher.isStock { Pill(text: "Stock", color: .gray) }
                         }
                     }
                 }
                 Spacer(minLength: 0)
             }
-            if !isCurrent || (supportsKeep && !isKept && !launcher.isStock) {
+            if !isCurrent || canKeep {
                 HStack(spacing: 8) {
                     if !isCurrent {
                         Button { onSet(launcher) } label: { Label("Set as Default", systemImage: "checkmark.circle") }
                             .buttonStyle(.bordered)
                     }
-                    if supportsKeep && !isKept && !launcher.isStock {
+                    if canKeep {
                         Button { onKeep(launcher) } label: { Label("Keep as Home", systemImage: "lock.shield") }
                             .buttonStyle(.borderedProminent)
                     }
@@ -169,20 +170,8 @@ private struct LauncherRow: View {
         .padding(.vertical, 4)
         .contextMenu {
             if !isCurrent { Button { onSet(launcher) } label: { Label("Set as Default", systemImage: "checkmark.circle") } }
-            if supportsKeep && !isKept { Button { onKeep(launcher) } label: { Label("Keep as Home", systemImage: "lock.shield") } }
+            if canKeep { Button { onKeep(launcher) } label: { Label("Keep as Home", systemImage: "lock.shield") } }
             Button { UIPasteboard.general.string = launcher.packageName } label: { Label("Copy Package Name", systemImage: "doc.on.doc") }
         }
-    }
-}
-
-private struct LauncherBadge: View {
-    let text: String
-    let color: Color
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: Capsule())
     }
 }

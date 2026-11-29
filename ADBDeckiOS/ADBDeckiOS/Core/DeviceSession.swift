@@ -49,6 +49,7 @@ final class DeviceSession {
     var appsStorageTotal: Int64 { apps.compactMap(\.storage?.total).reduce(0, +) }
     var showSystemApps = false { didSet { if oldValue != showSystemApps { Task { await loadApps() } } } }
     private(set) var inspection: AppInspection?
+    @ObservationIgnored private var inspectedPackage: String?
 
     // Install
     var installConfirmation: InstallConfirmation?
@@ -73,6 +74,8 @@ final class DeviceSession {
 
     // Status
     private(set) var activity: Activity?
+    @ObservationIgnored private var runningActions = 0
+    @ObservationIgnored private var keyInFlight = false
     var error: OperationError?
     private(set) var toast: String?
 
@@ -249,11 +252,13 @@ final class DeviceSession {
         var sizes = AppStorageParser.diskstats((try? await statsTask) ?? "")
         let missing = apps.filter { !$0.isSystem && sizes[$0.packageName] == nil }.map(\.packageName)
         if !missing.isEmpty {
-            let script = missing.map { package in
+            let commands = missing.map { package in
                 "du -sk $(pm path \(Shell.quote(package)) | cut -d: -f2) 2>/dev/null | awk -v p=\(Shell.quote(package)) '{s+=$1} END {if(s) print p \"\\t\" s*1024}'"
-            }.joined(separator: "; ")
-            if let output = try? await client.shell("timeout 15 sh -c \(Shell.quote(script))", timeout: 20) {
-                sizes.merge(AppStorageParser.apkSizes(output)) { current, _ in current }
+            }
+            for batch in await commandBatches(commands) {
+                if let output = try? await client.shell("timeout 15 sh -c \(Shell.quote(batch))", timeout: 20) {
+                    sizes.merge(AppStorageParser.apkSizes(output)) { current, _ in current }
+                }
             }
         }
         apps = apps.map { app in
@@ -367,11 +372,14 @@ final class DeviceSession {
 
     func inspect(_ app: DeviceApp) async {
         inspection = nil
-        guard let output = try? await client.shell("dumpsys package \(Shell.quote(app.packageName))") else { return }
+        inspectedPackage = app.packageName
+        guard let output = try? await client.shell("dumpsys package \(Shell.quote(app.packageName))"),
+              inspectedPackage == app.packageName else { return }
         inspection = AppInspection.parse(output)
     }
 
     func setPermission(_ permission: AppPermission, granted: Bool, for app: DeviceApp) async {
+        guard inspectedPackage == app.packageName else { return }
         await run(granted ? "Granting" : "Revoking") { client in
             try await client.shell("pm \(granted ? "grant" : "revoke") \(Shell.quote(app.packageName)) \(Shell.quote(permission.name))")
         }
@@ -382,7 +390,7 @@ final class DeviceSession {
 
     /// Opens a picked .apk/.apkm/.apks/.xapk; asks for confirmation if the app already exists.
     func install(from url: URL) async {
-        setActivity(title: "Reading \(url.lastPathComponent)", detail: "Checking the package")
+        activity = Activity(title: "Reading \(url.lastPathComponent)", detail: "Checking the package")
         let package: AppPackage
         do {
             package = try await Task.detached(priority: .userInitiated) { try AppPackage.open(url) }.value
@@ -445,12 +453,13 @@ final class DeviceSession {
         do {
             async let choicesTask = client.shell("cmd package query-activities --brief --components --query-flags 0x200 \(LauncherParser.homeIntent)")
             async let currentTask = client.shell("cmd package resolve-activity --brief --components \(LauncherParser.homeIntent)")
-            async let enabledTask = client.shell("settings get secure \(HomeHelper.enabledSetting); settings get secure \(HomeHelper.componentSetting)")
+            async let enabledTask = client.shell("settings get secure \(HomeHelper.enabledSetting); settings get secure \(HomeHelper.componentSetting); settings get secure enabled_accessibility_services")
             let (choices, current, persistent) = try await (choicesTask, currentTask, enabledTask)
             let resolved = LauncherParser.components(current).first
             currentLauncher = resolved
             let lines = persistent.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            persistentLauncher = lines.first == "1" && lines.count > 1 && lines[1] != "null" ? lines[1] : nil
+            let serviceRunning = lines.count > 2 && lines[2].contains(HomeHelper.service)
+            persistentLauncher = lines.first == "1" && serviceRunning && lines[1] != "null" ? lines[1] : nil
             launchers = LauncherParser.components(choices)
                 .filter { !$0.hasPrefix(HomeHelper.packageName) }
                 .map { component in
@@ -484,44 +493,22 @@ final class DeviceSession {
 
     /// Fire TV / Google TV: installs the helper accessibility service that redirects Home to the chosen launcher.
     func keepAsHome(_ launcher: DeviceLauncher) async {
-        await run("Keeping \(launcher.name) as Home", detail: "Installing the Home helper", fraction: 0.1) { [self] client in
-            let dump = try await client.shell("dumpsys package \(Shell.quote(launcher.packageName)) | grep -c com.pairip.licensecheck || true")
-            if (Int(dump.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) > 0,
+        guard device.kind.supportsPersistentHome, !launcher.isFallback, !launcher.isStock,
+              launchers.contains(launcher) else { return }
+        await run("Keeping \(launcher.name) as Home", detail: "Checking the launcher", fraction: 0.05) { [self] client in
+            let licensing = try await client.shell("dumpsys package \(Shell.quote(launcher.packageName)) | grep -c com.pairip.licensecheck || true")
+            if (Int(licensing.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) > 0,
                !(try await client.shell("pm list packages com.android.vending")).contains("package:com.android.vending") {
                 throw ADBError.commandFailed("\(launcher.name) needs Google Play licensing, which this device doesn't have. Use a build of the launcher made for Fire TV.")
             }
+            setActivity(detail: "Installing the Home helper", fraction: 0.15)
             try await installHomeHelper()
-            setActivity(detail: "Enabling the helper", fraction: 0.6)
-            let services = HomeHelper.accessibilityServices(try await client.shell("settings get secure enabled_accessibility_services"), enabling: true)
-            if let original = currentLauncher, !original.hasPrefix(launcher.packageName) {
-                try await client.shell("settings put secure \(HomeHelper.originalSetting) \(Shell.quote(original))")
-            }
-            try await client.shell("settings put secure \(HomeHelper.componentSetting) \(Shell.quote(launcher.component))")
-            try await client.shell("settings put secure \(HomeHelper.enabledSetting) 1")
-            try await client.shell("settings put secure enabled_accessibility_services \(Shell.quote(services))")
-            try await client.shell("settings put secure accessibility_enabled 1")
-            var bound = false
-            for _ in 0..<12 {
-                if (try await client.shell("dumpsys accessibility | grep -c 'ADB Deck Home redirect' || true")).trimmingCharacters(in: .whitespacesAndNewlines) != "0" { bound = true; break }
-                try await Task.sleep(for: .milliseconds(250))
-            }
-            guard bound else {
+            try await Task.sleep(for: .milliseconds(500))
+            do {
+                try await enableHelper(for: launcher, client)
+            } catch {
                 await disableHelper(client)
-                throw ADBError.commandFailed("Android installed the helper but didn't start it. The original Home was restored.")
-            }
-            _ = try? await client.shell("dumpsys deviceidle whitelist +\(HomeHelper.packageName)")
-            _ = try? await client.shell("cmd package set-home-activity --user 0 \(Shell.quote(launcher.component))")
-            setActivity(detail: "Checking Home opens \(launcher.name)", fraction: 0.85)
-            try await client.shell("input keyevent KEYCODE_HOME")
-            var redirected = false
-            for _ in 0..<6 {
-                try await Task.sleep(for: .milliseconds(500))
-                let front = try await client.shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -n 3")
-                if ActivityParser.foreground(front) == launcher.packageName { redirected = true; break }
-            }
-            guard redirected else {
-                await disableHelper(client)
-                throw ADBError.commandFailed("The helper couldn't send Home to \(launcher.name). It was turned off and the original Home was restored.")
+                throw error
             }
         }
         if error == nil {
@@ -529,6 +516,41 @@ final class DeviceSession {
             showToast("\(launcher.name) stays Home — no phone needed")
             await loadLaunchers()
         }
+    }
+
+    /// Points the helper at `launcher`, waits for its accessibility service, and verifies Home really opens it.
+    private func enableHelper(for launcher: DeviceLauncher, _ client: ADBClient) async throws {
+        setActivity(detail: "Enabling the helper", fraction: 0.6)
+        let services = HomeHelper.accessibilityServices(try await client.shell("settings get secure enabled_accessibility_services"), enabling: true)
+        let savedOriginal = try await client.shell("settings get secure \(HomeHelper.originalSetting)").trimmingCharacters(in: .whitespacesAndNewlines)
+        if savedOriginal.isEmpty || savedOriginal == "null" {
+            let resolved = LauncherParser.components(try await client.shell("cmd package resolve-activity --brief --components \(LauncherParser.homeIntent)")).first
+            if let original = currentLauncher ?? resolved, !original.hasPrefix(launcher.packageName + "/"), !original.hasPrefix(HomeHelper.packageName + "/") {
+                try await client.shell("settings put secure \(HomeHelper.originalSetting) \(Shell.quote(original))")
+            }
+        }
+        try await client.shell("settings put secure \(HomeHelper.componentSetting) \(Shell.quote(launcher.component))")
+        try await client.shell("settings put secure \(HomeHelper.enabledSetting) 1")
+        try await client.shell("settings put secure enabled_accessibility_services \(Shell.quote(services))")
+        try await client.shell("settings put secure accessibility_enabled 1")
+
+        var bound = false
+        for _ in 0..<12 {
+            if try await client.shell("dumpsys accessibility").contains("label=ADB Deck Home redirect") { bound = true; break }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        guard bound else { throw ADBError.commandFailed("Android installed the helper but didn't start it. The original Home was restored.") }
+
+        _ = try? await client.shell("dumpsys deviceidle whitelist +\(HomeHelper.packageName)")
+        _ = try? await client.shell("cmd package set-home-activity --user 0 \(Shell.quote(launcher.component))")
+        setActivity(detail: "Checking Home opens \(launcher.name)", fraction: 0.85)
+        try await client.shell("input keyevent KEYCODE_HOME")
+        for _ in 0..<6 {
+            try await Task.sleep(for: .milliseconds(500))
+            let front = try await client.shell("dumpsys activity activities | grep -E 'ResumedActivity' | head -n 3")
+            if ActivityParser.foreground(front) == launcher.packageName { return }
+        }
+        throw ADBError.commandFailed("The helper couldn't send Home to \(launcher.name). It was turned off and the original Home was restored.")
     }
 
     func restoreStockHome() async {
@@ -556,7 +578,12 @@ final class DeviceSession {
 
     // MARK: Remote
 
+    /// One key at a time: presses that arrive while a key is still being sent are dropped,
+    /// so holding a button never queues up and overshoots on slow devices.
     func send(_ key: RemoteKey) async {
+        guard !keyInFlight else { return }
+        keyInFlight = true
+        defer { keyInFlight = false }
         do { try await client.shell("input keyevent \(key.rawValue)", timeout: 5) } catch { report(error, "Remote") }
     }
 
@@ -564,8 +591,9 @@ final class DeviceSession {
         do { try await client.shell(try TextInput.command(for: text)) } catch { report(error, "Send text") }
     }
 
-    func captureScreen() async {
-        guard !isCapturing else { return }
+    @discardableResult
+    func captureScreen() async -> Bool {
+        guard !isCapturing else { return true }
         isCapturing = true
         defer { isCapturing = false }
         do {
@@ -574,7 +602,11 @@ final class DeviceSession {
                 throw ADBError.commandFailed("The device didn't return a screen image. Protected video (DRM) blocks capture.")
             }
             screenshot = image
-        } catch { report(error, "Screenshot") }
+            return true
+        } catch {
+            report(error, "Screenshot")
+            return false
+        }
     }
 
     /// Tap at a point in screenshot pixel coordinates.
@@ -593,7 +625,7 @@ final class DeviceSession {
         isLoadingFiles = true
         defer { isLoadingFiles = false }
         do {
-            let output = try await client.shell("ls -la \(Shell.quote(target.hasSuffix("/") ? target : target + "/")) 2>&1")
+            let output = try await client.shell("ls -laL \(Shell.quote(target.hasSuffix("/") ? target : target + "/")) 2>/dev/null")
             currentPath = target
             withAnimation(.smooth) { files = RemoteFile.parse(output, in: target) }
             folderAccess = .unknown
@@ -609,9 +641,11 @@ final class DeviceSession {
         folderSizeRequest = request
         let folders = files.filter { $0.isDirectory && !$0.isLink }
         guard path.hasPrefix("/sdcard"), !folders.isEmpty else { return }
-        let list = folders.map { Shell.quote($0.path) }.joined(separator: " ")
-        guard let output = try? await client.shell("timeout 10 du -sk \(list) 2>/dev/null", timeout: 15),
-              folderSizeRequest == request, currentPath == path else { return }
+        var output = ""
+        for batch in await commandBatches(folders.map { Shell.quote($0.path) }, separator: " ") {
+            output += (try? await client.shell("timeout 10 du -sk \(batch) 2>/dev/null", timeout: 15)) ?? ""
+        }
+        guard folderSizeRequest == request, currentPath == path else { return }
         var sizes: [String: Int64] = [:]
         for line in output.split(separator: "\n") {
             let fields = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
@@ -694,15 +728,37 @@ final class DeviceSession {
 
     // MARK: Plumbing
 
+    /// Splits shell fragments so each command fits the device's packet size (old Fire OS uses 4 KB).
+    private func commandBatches(_ parts: [String], separator: String = "; ") async -> [String] {
+        let limit = await connection.maxPayload - 200
+        var batches: [String] = []
+        var current = ""
+        for part in parts {
+            if !current.isEmpty, current.utf8.count + separator.utf8.count + part.utf8.count > limit {
+                batches.append(current)
+                current = ""
+            }
+            current += current.isEmpty ? part : separator + part
+        }
+        if !current.isEmpty { batches.append(current) }
+        return batches
+    }
+
+    /// Runs one user action with a progress banner. Overlapping actions keep the banner until the last one ends.
     private func run(_ title: String, detail: String = "", fraction: Double? = nil, _ body: (ADBClient) async throws -> Void) async {
         error = nil
+        runningActions += 1
         withAnimation(.smooth) { activity = Activity(title: title, detail: detail, fraction: fraction) }
-        defer { withAnimation(.smooth) { activity = nil } }
+        defer {
+            runningActions -= 1
+            if runningActions == 0 { withAnimation(.smooth) { activity = nil } }
+        }
         do { try await body(client) } catch { report(error, title) }
     }
 
+    /// Updates the banner of the running action; late progress callbacks after it ended are ignored.
     private func setActivity(title: String? = nil, detail: String? = nil, fraction: Double? = nil) {
-        var current = activity ?? Activity(title: title ?? "Working")
+        guard var current = activity else { return }
         if let title { current.title = title }
         if let detail { current.detail = detail }
         if let fraction { current.fraction = max(current.fraction ?? 0, fraction) }

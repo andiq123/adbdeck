@@ -4,7 +4,7 @@ struct AppsView: View {
     @Bindable var session: DeviceSession
     @State private var query = ""
     @State private var pending: AppConfirmation?
-    @State private var cloned: ClonedApp?
+    @State private var cloned: ShareItem?
 
     private var filtered: [DeviceApp] {
         let text = query.trimmingCharacters(in: .whitespaces)
@@ -67,7 +67,7 @@ struct AppsView: View {
             }
         }
         .appConfirmation($pending, session: session)
-        .appShareSheet($cloned)
+        .shareSheet($cloned)
         .sensoryFeedback(.success, trigger: session.toast) { _, new in new != nil }
     }
 
@@ -100,7 +100,7 @@ struct AppsView: View {
     @ViewBuilder private func contextActions(_ app: DeviceApp) -> some View {
         Button { Task { await session.launch(app) } } label: { Label("Open", systemImage: "play") }
         Button { Task { await session.forceStop(app) } } label: { Label("Force Stop", systemImage: "stop") }
-        Button { Task { cloned = await session.clone(app).map(ClonedApp.init) } } label: { Label("Clone App", systemImage: "square.and.arrow.up") }
+        Button { Task { cloned = await session.clone(app).map(ShareItem.init) } } label: { Label("Clone App", systemImage: "square.and.arrow.up") }
         Divider()
         Button { Task { await session.clearCache(app) } } label: { Label("Clear Cache", systemImage: "sparkles") }
         Button(role: .destructive) { pending = .clearData(app) } label: { Label("Clear Data…", systemImage: "eraser") }

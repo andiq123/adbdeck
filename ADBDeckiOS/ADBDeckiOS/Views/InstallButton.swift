@@ -20,7 +20,9 @@ struct InstallButton: View {
         }
         .confirmationDialog(
             dialogTitle,
-            isPresented: Binding(get: { session.installConfirmation != nil }, set: { if !$0 { cancel() } }),
+            // Dismissal only clears the prompt: SwiftUI may reset this binding before running the
+            // chosen button's action, so cleaning up here could delete the package before it installs.
+            isPresented: Binding(isPresent: Bindable(session).installConfirmation),
             titleVisibility: .visible,
             presenting: session.installConfirmation
         ) { confirmation in
@@ -28,7 +30,7 @@ struct InstallButton: View {
                 Button(confirmation.isSameVersion ? "Reinstall" : "Update") { install(confirmation, replace: false) }
             }
             Button("Replace (deletes app data)", role: .destructive) { install(confirmation, replace: true) }
-            Button("Cancel", role: .cancel) { cancel() }
+            Button("Cancel", role: .cancel) { confirmation.package.cleanUp() }
         } message: { confirmation in
             Text(message(for: confirmation))
         }
@@ -54,11 +56,5 @@ struct InstallButton: View {
     private func install(_ confirmation: InstallConfirmation, replace: Bool) {
         session.installConfirmation = nil
         Task { await session.install(confirmation.package, replace: replace) }
-    }
-
-    private func cancel() {
-        guard let confirmation = session.installConfirmation else { return }
-        confirmation.package.cleanUp()
-        session.installConfirmation = nil
     }
 }

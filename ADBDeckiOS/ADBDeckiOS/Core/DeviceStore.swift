@@ -103,9 +103,13 @@ final class DeviceStore {
     // MARK: Connections
 
     func connect(_ id: String) async {
-        guard let device = devices.first(where: { $0.id == id }) else { return }
-        if let existing = sessions[id], await existing.isAlive() { states[id] = .connected; return }
-        sessions[id] = nil
+        guard let device = devices.first(where: { $0.id == id }),
+              states[id] != .connecting, states[id] != .awaitingApproval else { return }
+        if let existing = sessions[id] {
+            if await existing.isAlive() { states[id] = .connected; return }
+            sessions[id] = nil
+            await existing.connection.disconnect()
+        }
         states[id] = .connecting
         let connection = ADBConnection(host: device.endpoint.host, port: device.endpoint.port)
         do {
@@ -132,7 +136,7 @@ final class DeviceStore {
 
     /// Called by a session when its socket drops.
     func connectionLost(_ id: String) {
-        sessions[id] = nil
+        if let session = sessions.removeValue(forKey: id) { Task { await session.connection.disconnect() } }
         states[id] = .offline("Connection lost")
     }
 

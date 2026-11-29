@@ -9,7 +9,7 @@ struct FilesView: View {
     @State private var pendingDelete: RemoteFile?
     @State private var renaming: RemoteFile?
     @State private var newName = ""
-    @State private var shared: SharedFile?
+    @State private var shared: ShareItem?
     @State private var feedback = 0
 
     private var canWrite: Bool { ![.readOnly, .denied].contains(session.folderAccess) }
@@ -91,7 +91,7 @@ struct FilesView: View {
         } message: {
             Text("Creates a folder in \(session.currentPath).")
         }
-        .alert("Rename", isPresented: isPresent($renaming), presenting: renaming) { file in
+        .alert("Rename", isPresented: Binding(isPresent: $renaming), presenting: renaming) { file in
             TextField("Name", text: $newName)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -105,13 +105,13 @@ struct FilesView: View {
             Text("Enter a new name for “\(file.name)”.")
         }
         .confirmationDialog(pendingDelete.map { "Delete “\($0.name)”?" } ?? "",
-                            isPresented: isPresent($pendingDelete),
+                            isPresented: Binding(isPresent: $pendingDelete),
                             titleVisibility: .visible, presenting: pendingDelete) { file in
             Button("Delete", role: .destructive) { perform { await session.delete(file) } }
         } message: { file in
             Text(file.isDirectory ? "The folder and everything inside it will be permanently removed from the device." : "The file will be permanently removed from the device.")
         }
-        .sheet(item: $shared) { FilesShareSheet(url: $0.url).ignoresSafeArea() }
+        .shareSheet($shared)
     }
 
     @ViewBuilder
@@ -144,9 +144,6 @@ struct FilesView: View {
         perform { await session.paste() }
     }
 
-    private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
-        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
-    }
 
     private func open(_ path: String) {
         Task { await session.loadFiles(path) }
@@ -157,13 +154,8 @@ struct FilesView: View {
     }
 
     private func share(_ file: RemoteFile) {
-        Task { if let url = await session.download(file) { shared = SharedFile(url: url) } }
+        Task { if let url = await session.download(file) { shared = ShareItem(url: url) } }
     }
-}
-
-private struct SharedFile: Identifiable {
-    let id = UUID()
-    let url: URL
 }
 
 private struct FilesPathHeader: View {
@@ -295,12 +287,4 @@ private struct FilesRow: View {
         }
         .contentShape(Rectangle())
     }
-}
-
-private struct FilesShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

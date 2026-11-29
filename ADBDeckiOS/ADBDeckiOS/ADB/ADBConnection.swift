@@ -101,29 +101,33 @@ struct DeviceBanner: Sendable, Equatable {
 /// A logical ADB stream (shell, sync, exec…) multiplexed over one TCP connection.
 final class ADBStream: @unchecked Sendable {
     let localID: UInt32
-    private(set) var remoteID: UInt32 = 0
     private weak var connection: ADBConnection?
     private let lock = NSLock()
+    private var remote: UInt32 = 0
     private var buffer = Data()
-    private var closed = false
+    private var closed = false          // no more data will arrive; waiters are released
+    private var closeSent = false       // our CLSE went out (or must never be sent)
     private var failure: Error?
     private var readWaiter: CheckedContinuation<Void, Never>?
     private var openWaiter: CheckedContinuation<Void, Error>?
-    private var opened = false
     private var pendingAcks = 0
     private var ackWaiter: CheckedContinuation<Void, Error>?
+
+    /// How long a push/pull may go without any progress before the stream is abandoned.
+    static let stallTimeout: Double = 30
 
     init(localID: UInt32, connection: ADBConnection) {
         self.localID = localID
         self.connection = connection
     }
 
+    var remoteID: UInt32 { lock.lock(); defer { lock.unlock() }; return remote }
+
     // MARK: Events from the connection
 
     func didOpen(remoteID: UInt32) {
         lock.lock()
-        self.remoteID = remoteID
-        opened = true
+        remote = remoteID
         let waiter = openWaiter; openWaiter = nil
         lock.unlock()
         waiter?.resume()
@@ -131,6 +135,7 @@ final class ADBStream: @unchecked Sendable {
 
     func didReceive(_ data: Data) {
         lock.lock()
+        guard !closed else { lock.unlock(); return }
         buffer.append(data)
         let waiter = readWaiter; readWaiter = nil
         lock.unlock()
@@ -149,6 +154,7 @@ final class ADBStream: @unchecked Sendable {
         }
     }
 
+    /// Ends the stream locally and wakes every waiter. Does not send CLSE — call `close()` for that.
     func didClose(error: Error? = nil) {
         lock.lock()
         closed = true
@@ -162,14 +168,20 @@ final class ADBStream: @unchecked Sendable {
         ack?.resume(throwing: error ?? ADBError.connectionClosed)
     }
 
-    var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+    /// Returns true exactly once: whoever wins sends the CLSE.
+    func claimCloseSend() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !closeSent, remote != 0 else { closeSent = true; return false }
+        closeSent = true
+        return true
+    }
 
     // MARK: Waiting
 
     func waitUntilOpen() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             lock.lock()
-            if opened { lock.unlock(); continuation.resume(); return }
+            if remote != 0 { lock.unlock(); continuation.resume(); return }
             if closed { lock.unlock(); continuation.resume(throwing: failure ?? ADBError.commandFailed("The device refused this service.")); return }
             openWaiter = continuation
             lock.unlock()
@@ -195,6 +207,13 @@ final class ADBStream: @unchecked Sendable {
         }
     }
 
+    /// Waits for `body`, abandoning the stream if the device makes no progress for `stallTimeout`.
+    private func guarded<T: Sendable>(_ body: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withTimeout(Self.stallTimeout, action: "Device transfer", onTimeout: { [weak self] in
+            self?.didClose(error: ADBError.timedOut("Device transfer"))
+        }, body)
+    }
+
     // MARK: Public I/O
 
     /// Writes bytes, honoring ADB flow control (one unacknowledged WRTE at a time).
@@ -206,48 +225,48 @@ final class ADBStream: @unchecked Sendable {
             try Task.checkCancellation()
             let end = min(offset + chunkSize, data.endIndex)
             try await connection.send(ADBMessage(.wrte, localID, remoteID, data.subdata(in: offset..<end)))
-            try await waitForAck()
+            try await guarded { try await self.waitForAck() }
             offset = end
         }
     }
 
+    private enum ReadState { case data(Data), finished(Error?), wait }
+
     /// Returns the next available bytes, or nil once the stream is closed and drained.
     func readAvailable() async throws -> Data? {
         while true {
-            lock.lock()
-            if !buffer.isEmpty {
-                let data = buffer; buffer = Data()
-                lock.unlock()
-                return data
+            let state: ReadState = lock.withLock {
+                if !buffer.isEmpty { defer { buffer = Data() }; return .data(buffer) }
+                return closed ? .finished(failure) : .wait
             }
-            if closed {
-                let error = failure
-                lock.unlock()
-                if let error { throw error }
-                return nil
+            switch state {
+            case .data(let data): return data
+            case .finished(let error): if let error { throw error } else { return nil }
+            case .wait:
+                try Task.checkCancellation()
+                await waitForData()
             }
-            lock.unlock()
-            try Task.checkCancellation()
-            await waitForData()
         }
     }
 
+    /// Reads exactly `count` bytes (sync protocol framing), failing if the device stalls.
     func read(exactly count: Int) async throws -> Data {
         while true {
-            lock.lock()
-            if buffer.count >= count {
-                let data = buffer.prefix(count)
-                buffer.removeFirst(count)
-                lock.unlock()
-                return Data(data)
+            let state: ReadState = lock.withLock {
+                if buffer.count >= count {
+                    let data = Data(buffer.prefix(count))
+                    buffer.removeFirst(count)
+                    return .data(data)
+                }
+                return closed ? .finished(failure ?? ADBError.connectionClosed) : .wait
             }
-            if closed {
-                lock.unlock()
-                throw failure ?? ADBError.connectionClosed
+            switch state {
+            case .data(let data): return data
+            case .finished(let error): throw error ?? ADBError.connectionClosed
+            case .wait:
+                try Task.checkCancellation()
+                try await guarded { await self.waitForData() }
             }
-            lock.unlock()
-            try Task.checkCancellation()
-            await waitForData()
         }
     }
 
@@ -260,14 +279,11 @@ final class ADBStream: @unchecked Sendable {
         return result
     }
 
+    /// Closes our side: sends CLSE once (so the device stops the command) and forgets the stream.
     func close() async {
+        didClose()
         guard let connection else { return }
-        lock.lock()
-        let alreadyClosed = closed
-        let remote = remoteID
-        closed = true
-        lock.unlock()
-        if !alreadyClosed, remote != 0 { try? await connection.send(ADBMessage(.clse, localID, remote)) }
+        if claimCloseSend() { try? await connection.send(ADBMessage(.clse, localID, remoteID)) }
         await connection.forget(localID)
     }
 }
@@ -361,6 +377,10 @@ actor ADBConnection {
         streams[id] = stream
         var payload = Data(service.utf8)
         payload.append(0)
+        guard payload.count <= maxPayload else {
+            streams[id] = nil
+            throw ADBError.commandFailed("The command is too long for this device (\(payload.count) of \(maxPayload) bytes).")
+        }
         try await send(ADBMessage(.open, id, 0, payload))
         do {
             try await withTimeout(10, action: "Opening \(service.split(separator: ":").first ?? "service")",
@@ -443,12 +463,11 @@ actor ADBConnection {
     private func startReader() {
         readerTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
                 do {
-                    let message = try await self.readMessage()
-                    try await self.dispatch(message)
+                    guard let message = try await self?.readMessage() else { return }
+                    try await self?.dispatch(message)
                 } catch {
-                    await self.fail(error)
+                    await self?.fail(error)
                     return
                 }
             }
@@ -460,7 +479,10 @@ actor ADBConnection {
         let localID = message.arg1
         switch message.command {
         case .okay:
-            guard let stream = streams[localID] else { return }
+            guard let stream = streams[localID] else {
+                try await send(ADBMessage(.clse, localID, message.arg0))
+                return
+            }
             if stream.remoteID == 0 { stream.didOpen(remoteID: message.arg0) } else { stream.didAcknowledge() }
         case .wrte:
             guard let stream = streams[localID] else {
@@ -471,9 +493,8 @@ actor ADBConnection {
             try await send(ADBMessage(.okay, localID, message.arg0))
         case .clse:
             guard let stream = streams.removeValue(forKey: localID) else { return }
-            let wasOpen = stream.remoteID != 0
             stream.didClose()
-            if wasOpen { try? await send(ADBMessage(.clse, localID, message.arg0)) }
+            if stream.claimCloseSend() { try? await send(ADBMessage(.clse, localID, message.arg0)) }
         case .cnxn, .auth, .open, .stls:
             break
         }
@@ -481,6 +502,7 @@ actor ADBConnection {
 
     private func fail(_ error: Error) {
         isConnected = false
+        connection.cancel()
         let pending = streams.values
         streams.removeAll()
         pending.forEach { $0.didClose(error: error) }
@@ -500,25 +522,54 @@ final class OneShotGate: @unchecked Sendable {
 
 /// Races `operation` against a timer. Unlike a task group, this returns as soon as the timer fires;
 /// `onTimeout` must unblock the abandoned work (for example by closing its socket or stream).
+/// Cancelling the caller cancels the work and runs `onTimeout` so blocked waits end promptly.
 func withTimeout<T: Sendable>(_ seconds: Double, action: String, onTimeout: (@Sendable () -> Void)? = nil,
                               _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
     let gate = OneShotGate()
-    return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
-        let timer = Task {
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, gate.claim() else { return }
-            onTimeout?()
-            continuation.resume(throwing: ADBError.timedOut(action))
-        }
-        Task {
-            do {
-                let value = try await operation()
-                timer.cancel()
-                if gate.claim() { continuation.resume(returning: value) }
-            } catch {
-                timer.cancel()
-                if gate.claim() { continuation.resume(throwing: error) }
+    let work = WorkHandle()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
+            let timer = Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled, gate.claim() else { return }
+                onTimeout?()
+                continuation.resume(throwing: ADBError.timedOut(action))
             }
+            work.set(Task {
+                do {
+                    let value = try await operation()
+                    timer.cancel()
+                    if gate.claim() { continuation.resume(returning: value) }
+                } catch {
+                    timer.cancel()
+                    if gate.claim() { continuation.resume(throwing: error) }
+                }
+            })
         }
+    } onCancel: {
+        work.cancel()
+        onTimeout?()
+    }
+}
+
+private final class WorkHandle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private var cancelled = false
+
+    func set(_ task: Task<Void, Never>) {
+        lock.lock()
+        self.task = task
+        let cancelNow = cancelled
+        lock.unlock()
+        if cancelNow { task.cancel() }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let task = self.task
+        lock.unlock()
+        task?.cancel()
     }
 }

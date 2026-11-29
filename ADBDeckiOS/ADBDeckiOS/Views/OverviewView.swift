@@ -46,7 +46,7 @@ struct OverviewView: View {
             }
         }
         .sensoryFeedback(.success, trigger: session.cleanupResult) { _, new in new != nil }
-        .confirmationDialog(pendingAction?.title ?? "", isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
+        .confirmationDialog(pendingAction?.title ?? "", isPresented: Binding(isPresent: $pendingAction),
                             titleVisibility: .visible, presenting: pendingAction) { action in
             Button(action.title, role: .destructive) { Task { await session.perform(action) } }
         } message: { action in

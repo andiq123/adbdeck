@@ -825,6 +825,12 @@ enum FireTVHomeHelper {
     static let componentSetting = "adbdeck_launcher_component"
     static let originalSetting = "adbdeck_original_launcher_component"
 
+    /// A component saved in Settings.Secure; `settings get` prints "null" when the key is unset.
+    static func storedComponent(_ output: String) -> String? {
+        let value = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value == "null" ? nil : value
+    }
+
     static func accessibilityServices(_ current: String, enabling: Bool) -> String {
         var services = current.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: ":").map(String.init).filter { !$0.isEmpty && $0 != "null" && $0 != service }
@@ -2833,6 +2839,7 @@ final class DeviceManager {
             launcherOperationComponent = nil
             endActivity(ownsActivity)
         }
+        var rollbackHelper = false
         do {
             let packageDump = try await adb.run(["-s", device.serial, "shell", "dumpsys package \(RemoteFiles.shellQuote(launcher.packageName))"])
             if LauncherCompatibility.requiresGooglePlayLicense(packageDump) {
@@ -2851,11 +2858,16 @@ final class DeviceManager {
             transfer?.fraction = 0.58
             let currentServices = try await adb.run(["-s", device.serial, "shell", "settings get secure enabled_accessibility_services"])
             let services = FireTVHomeHelper.accessibilityServices(currentServices, enabling: true)
-            let resolvedHome = try await adb.run(["-s", device.serial, "shell", "cmd package resolve-activity --brief --components -a android.intent.action.MAIN -c android.intent.category.HOME"])
-            let original = currentLauncher ?? LauncherParser.components(resolvedHome).first
-            if let original {
-                _ = try await adb.run(["-s", device.serial, "shell", "settings put secure \(FireTVHomeHelper.originalSetting) \(RemoteFiles.shellQuote(original))"])
+            // Keep the first saved original: switching launchers twice must still restore the stock Home.
+            let savedOriginal = try await adb.run(["-s", device.serial, "shell", "settings get secure \(FireTVHomeHelper.originalSetting)"])
+            if FireTVHomeHelper.storedComponent(savedOriginal) == nil {
+                let resolvedHome = try await adb.run(["-s", device.serial, "shell", "cmd package resolve-activity --brief --components -a android.intent.action.MAIN -c android.intent.category.HOME"])
+                if let original = currentLauncher ?? LauncherParser.components(resolvedHome).first,
+                   !original.hasPrefix(launcher.packageName + "/"), !original.hasPrefix(FireTVHomeHelper.packageName + "/") {
+                    _ = try await adb.run(["-s", device.serial, "shell", "settings put secure \(FireTVHomeHelper.originalSetting) \(RemoteFiles.shellQuote(original))"])
+                }
             }
+            rollbackHelper = true
             _ = try await adb.run(["-s", device.serial, "shell", "settings put secure \(FireTVHomeHelper.componentSetting) \(RemoteFiles.shellQuote(launcher.component))"])
             _ = try await adb.run(["-s", device.serial, "shell", "settings put secure \(FireTVHomeHelper.enabledSetting) 1"])
             _ = try await adb.run(["-s", device.serial, "shell", "settings put secure enabled_accessibility_services \(RemoteFiles.shellQuote(services))"])
@@ -2870,7 +2882,6 @@ final class DeviceManager {
                 try? await Task.sleep(for: .milliseconds(250))
             }
             guard helperIsBound else {
-                await disablePersistentLauncherRedirect(on: device)
                 throw ADBError.commandFailed("Android installed the Home helper but did not start its accessibility service. The helper was disabled and the original Home app was restored.")
             }
             _ = try? await adb.run(["-s", device.serial, "shell", "dumpsys deviceidle whitelist +\(FireTVHomeHelper.packageName)"])
@@ -2880,13 +2891,16 @@ final class DeviceManager {
             try? await Task.sleep(for: .milliseconds(900))
             let activity = try await adb.run(["-s", device.serial, "shell", "dumpsys activity activities"])
             guard ActivityParser.foreground(activity) == launcher.packageName else {
-                await disablePersistentLauncherRedirect(on: device)
                 throw ADBError.commandFailed("The on-device helper could not redirect Home to \(launcher.name). The helper was disabled and the original Home app was restored.")
             }
             launcherRedirect = LauncherRedirect(deviceID: device.id, serial: device.serial, launcher: launcher)
             transfer?.fraction = 1
             statusMessage = "\(launcher.name) will persist as Home without this Mac"
-        } catch { report(error, operation: "Enable persistent \(launcher.name)") }
+        } catch {
+            // Any failure once the helper is being configured (including a timed-out command) restores Home exactly once.
+            if rollbackHelper { await disablePersistentLauncherRedirect(on: device) }
+            report(error, operation: "Enable persistent \(launcher.name)")
+        }
     }
 
     func disablePersistentLauncherRedirect() async {
@@ -2906,7 +2920,7 @@ final class DeviceManager {
 
     private func disablePersistentLauncherRedirect(on device: AndroidDevice) async {
         let currentServices = (try? await adb.run(["-s", device.serial, "shell", "settings get secure enabled_accessibility_services"])) ?? ""
-        let original = (try? await adb.run(["-s", device.serial, "shell", "settings get secure \(FireTVHomeHelper.originalSetting)"]))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = FireTVHomeHelper.storedComponent((try? await adb.run(["-s", device.serial, "shell", "settings get secure \(FireTVHomeHelper.originalSetting)"])) ?? "")
         let services = FireTVHomeHelper.accessibilityServices(currentServices, enabling: false)
         _ = try? await adb.run(["-s", device.serial, "shell", "settings put secure \(FireTVHomeHelper.enabledSetting) 0"])
         if services.isEmpty {
@@ -2917,7 +2931,7 @@ final class DeviceManager {
         }
         _ = try? await adb.run(["-s", device.serial, "shell", "am force-stop \(FireTVHomeHelper.packageName)"])
         let fallback = device.kind == .fireTV ? "com.amazon.tv.launcher/.ui.HomeActivity_vNext" : nil
-        if let home = original?.nilIfEmpty ?? fallback {
+        if let home = original ?? fallback {
             _ = try? await adb.run(["-s", device.serial, "shell", "cmd package set-home-activity --user 0 \(RemoteFiles.shellQuote(home))"])
         }
         _ = try? await adb.run(["-s", device.serial, "shell", "settings delete secure \(FireTVHomeHelper.componentSetting)"])

@@ -5,7 +5,7 @@ struct AppDetailView: View {
     let app: DeviceApp
     @Environment(\.dismiss) private var dismiss
     @State private var pending: AppConfirmation?
-    @State private var cloned: ClonedApp?
+    @State private var cloned: ShareItem?
 
     private var current: DeviceApp { session.apps.first { $0.packageName == app.packageName } ?? app }
     private var isInstalled: Bool { session.apps.contains { $0.packageName == app.packageName } }
@@ -26,7 +26,7 @@ struct AppDetailView: View {
         .appConfirmation($pending, session: session) {
             if !isInstalled { dismiss() }
         }
-        .appShareSheet($cloned)
+        .shareSheet($cloned)
         .sensoryFeedback(.success, trigger: session.toast) { _, new in new != nil }
     }
 
@@ -52,7 +52,7 @@ struct AppDetailView: View {
                     .disabled(!current.isEnabled)
                 ActionTile(title: "Force Stop", symbol: "stop.fill", color: .orange) { Task { await session.forceStop(current) } }
                 ActionTile(title: "Clone App", symbol: "square.and.arrow.up", color: .indigo) {
-                    Task { cloned = await session.clone(current).map(ClonedApp.init) }
+                    Task { cloned = await session.clone(current).map(ShareItem.init) }
                 }
                 ActionTile(title: "Clear Cache", symbol: "sparkles", color: .blue) { Task { await session.clearCache(current) } }
                 ActionTile(title: "Clear Data", symbol: "eraser.fill", color: .purple) { pending = .clearData(current) }

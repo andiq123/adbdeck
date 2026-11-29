@@ -18,7 +18,7 @@ struct RootView: View {
                                        description: Text("Pick an Android TV, streaming box, or phone on your network."))
             }
         }
-        .alert("Couldn't Connect", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
+        .alert("Couldn't Connect", isPresented: Binding(isPresent: $store.errorMessage)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.errorMessage ?? "")
@@ -66,7 +66,7 @@ struct DeviceDetailView: View {
                     }
                 }
                 .overlay(alignment: .bottom) { SessionStatusOverlay(session: session) }
-                .alert(session.error?.title ?? "Error", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
+                .alert(session.error?.title ?? "Error", isPresented: Binding(isPresent: Bindable(session).error)) {
                     Button("OK", role: .cancel) {}
                 } message: {
                     Text(session.error?.message ?? "")

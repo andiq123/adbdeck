@@ -492,6 +492,13 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(FireTVHomeHelper.accessibilityServices(enabled, enabling: false), existing)
     }
 
+    func testFireTVHelperTreatsUnsetOriginalHomeAsMissing() {
+        XCTAssertNil(FireTVHomeHelper.storedComponent("null\n"))
+        XCTAssertNil(FireTVHomeHelper.storedComponent("  \n"))
+        XCTAssertEqual(FireTVHomeHelper.storedComponent("com.amazon.tv.launcher/.ui.HomeActivity_vNext\n"),
+                       "com.amazon.tv.launcher/.ui.HomeActivity_vNext")
+    }
+
     func testAppInspectionScreenMappingAndMediaParsing() {
         let inspection = AppInspectionParser.parse("""
           versionCode=2400 minSdk=17 targetSdk=34

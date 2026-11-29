@@ -19,11 +19,13 @@ struct ADBClient: Sendable {
 
     func reboot(_ target: String = "") async throws {
         let stream = try await connection.open("reboot:\(target)")
+        defer { Task { await stream.close() } }
         _ = try? await withTimeout(5, action: "Reboot", onTimeout: { stream.didClose() }) { try await stream.readToEnd() }
     }
 
     private func run(service: String, timeout: Double) async throws -> Data {
         let stream = try await connection.open(service)
+        defer { Task { await stream.close() } }
         return try await withTimeout(timeout, action: "Device command",
                                      onTimeout: { stream.didClose(error: ADBError.timedOut("Device command")) }) {
             try await stream.readToEnd()
@@ -36,7 +38,7 @@ struct ADBClient: Sendable {
     func push(_ local: URL, to remote: String, mode: Int = 0o644, progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let handle = try FileHandle(forReadingFrom: local)
         defer { try? handle.close() }
-        let total = (try? local.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0 ?? 0) } ?? 0
+        let total = Int64((try? local.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0)
 
         let stream = try await connection.open("sync:")
         defer { Task { await stream.close() } }
@@ -144,16 +146,17 @@ struct ADBClient: Sendable {
               let session = Int(create[create.index(after: open)..<close]) else {
             throw ADBError.commandFailed(InstallOutput.details(for: create))
         }
-        for (index, remote) in remotes.enumerated() {
-            let output = try await shell("pm install-write -S \(sizes[index]) \(session) split\(index).apk \(Shell.quote(remote))", timeout: 300)
-            guard output.localizedCaseInsensitiveContains("success") else {
-                _ = try? await shell("pm install-abandon \(session)")
-                throw ADBError.commandFailed(InstallOutput.details(for: output))
+        do {
+            for (index, remote) in remotes.enumerated() {
+                let output = try await shell("pm install-write -S \(sizes[index]) \(session) split\(index).apk \(Shell.quote(remote))", timeout: 300)
+                guard output.localizedCaseInsensitiveContains("success") else { throw ADBError.commandFailed(InstallOutput.details(for: output)) }
             }
+            progress?(0.95)
+            try InstallOutput.requireSuccess(try await shell("pm install-commit \(session)", timeout: 300))
+        } catch {
+            _ = try? await shell("pm install-abandon \(session)")
+            throw error
         }
-        progress?(0.95)
-        let commit = try await shell("pm install-commit \(session)", timeout: 300)
-        try InstallOutput.requireSuccess(commit)
         progress?(1)
     }
 }

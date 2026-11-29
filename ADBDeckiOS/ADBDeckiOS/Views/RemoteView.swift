@@ -39,7 +39,8 @@ struct RemoteView: View {
         .task(id: live) {
             guard live else { return }
             while !Task.isCancelled {
-                await session.captureScreen()
+                // Stop on the first failure instead of raising a new error alert every cycle.
+                guard await session.captureScreen() else { live = false; return }
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }

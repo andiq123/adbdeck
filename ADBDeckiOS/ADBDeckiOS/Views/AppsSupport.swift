@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 enum AppConfirmation: Identifiable {
     case uninstall(DeviceApp), clearData(DeviceApp), disable(DeviceApp)
@@ -41,14 +40,9 @@ enum AppConfirmation: Identifiable {
     }
 }
 
-struct ClonedApp: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
 extension View {
     func appConfirmation(_ pending: Binding<AppConfirmation?>, session: DeviceSession, onDone: @escaping () -> Void = {}) -> some View {
-        confirmationDialog(pending.wrappedValue?.title ?? "", isPresented: Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } }),
+        confirmationDialog(pending.wrappedValue?.title ?? "", isPresented: Binding(isPresent: pending),
                            titleVisibility: .visible, presenting: pending.wrappedValue) { confirmation in
             Button(confirmation.actionTitle, role: .destructive) {
                 Task {
@@ -62,21 +56,6 @@ extension View {
         }
     }
 
-    func appShareSheet(_ cloned: Binding<ClonedApp?>) -> some View {
-        sheet(item: cloned) { item in
-            AppShareSheet(url: item.url)
-                .presentationDetents([.medium, .large])
-                .ignoresSafeArea()
-        }
-    }
-}
-
-struct AppShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 struct AppBadges: View {
@@ -86,23 +65,10 @@ struct AppBadges: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if app.packageName == session.foregroundPackage { AppPill(text: "Running", color: .green) }
-            if app.packageName == session.currentLauncherPackage { AppPill(text: "Home", color: .blue) }
-            if showsSystem && app.isSystem { AppPill(text: "System", color: .gray) }
-            if !app.isEnabled { AppPill(text: "Disabled", color: .secondary) }
+            if app.packageName == session.foregroundPackage { Pill(text: "Running", color: .green) }
+            if app.packageName == session.currentLauncherPackage { Pill(text: "Home", color: .blue) }
+            if showsSystem && app.isSystem { Pill(text: "System", color: .gray) }
+            if !app.isEnabled { Pill(text: "Disabled", color: .secondary) }
         }
-    }
-}
-
-struct AppPill: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(color.opacity(0.15), in: Capsule())
     }
 }
